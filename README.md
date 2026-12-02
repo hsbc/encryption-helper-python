@@ -18,6 +18,7 @@
   <a href="#installation">Installation</a> •
   <a href="#usage">Usage</a> •
   <a href="#post-quantum-keys">Post quantum keys</a> •
+  <a href="#post-quantum-operations">Post quantum operations</a> •
   <a href="#configuration">Configuration</a> •
   <a href="#development">Development</a> •
   <a href="#license">License</a>
@@ -123,6 +124,27 @@ encryption-helper --algorithm ml-kem
 The private key is written with owner only permissions and it is never printed to the console or written to the debug log. Only the public key and the private key path are shown. The keys are saved under `keys/pem` with a name that identifies the algorithm.
 
 Post quantum generation needs cryptography 47 or newer built against OpenSSL 3.5 or newer. On an older build the tool reports that the algorithm is not available and the RSA path keeps working as before.
+
+## Post quantum operations
+
+Once a post quantum key pair exists the package can sign and verify with ML-DSA and establish a shared secret with ML-KEM. The functions take the PEM bytes that the generators produce.
+
+```python
+from encryption_helper.main import (
+    sign_mldsa,
+    verify_mldsa,
+    establish_mlkem,
+    receive_mlkem,
+)
+
+signature = sign_mldsa(private_key_pem, message)
+is_valid = verify_mldsa(public_key_pem, message, signature)
+
+ciphertext, shared_secret = establish_mlkem(public_key_pem)
+recovered_secret = receive_mlkem(private_key_pem, ciphertext)
+```
+
+The ML-DSA key generation is checked against the NIST ACVP test vectors for ML-DSA-65 so the public keys the package derives match the FIPS 204 reference byte for byte. These checks live in `tests/test_pqc.py` and skip when the backend does not provide the post quantum algorithms.
 
 ## Configuration
 

@@ -279,5 +279,127 @@ def _write_key_pair(prefix: str, public_key: bytes, private_key: bytes) -> Tuple
     return public_key_path, private_key_path
 
 
+def sign_mldsa(private_key_pem: bytes, message: bytes) -> bytes:
+    """
+    Sign a message with an ML-DSA private key held in PEM form.
+
+    ML-DSA is the module lattice digital signature algorithm from FIPS 204. The
+    private key is the PEM produced by generate_mldsa_key. The message is signed
+    as given with no extra context so the signature verifies against the matching
+    public key with verify_mldsa.
+
+    Args:
+        private_key_pem (bytes): The ML-DSA private key in PEM form.
+        message (bytes): The message to sign.
+
+    Returns:
+        bytes: The ML-DSA signature.
+
+    Raises:
+        RuntimeError: If the installed cryptography backend does not provide ML-DSA.
+    """
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    try:
+        private_key = serialization.load_pem_private_key(private_key_pem, password=None)
+        return private_key.sign(message)
+    except UnsupportedAlgorithm as exc:
+        raise RuntimeError(
+            "ML-DSA requires cryptography 47 or newer built against OpenSSL 3.5 or newer"
+        ) from exc
+
+
+def verify_mldsa(public_key_pem: bytes, message: bytes, signature: bytes) -> bool:
+    """
+    Verify an ML-DSA signature over a message with the PEM public key.
+
+    The function returns False for a signature that does not match the message or
+    the key rather than raising, so a caller can branch on the result. Any other
+    error during loading is raised.
+
+    Args:
+        public_key_pem (bytes): The ML-DSA public key in PEM form.
+        message (bytes): The message the signature is claimed to cover.
+        signature (bytes): The ML-DSA signature to check.
+
+    Returns:
+        bool: True if the signature is valid, otherwise False.
+
+    Raises:
+        RuntimeError: If the installed cryptography backend does not provide ML-DSA.
+    """
+    from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+
+    try:
+        public_key = serialization.load_pem_public_key(public_key_pem)
+    except UnsupportedAlgorithm as exc:
+        raise RuntimeError(
+            "ML-DSA requires cryptography 47 or newer built against OpenSSL 3.5 or newer"
+        ) from exc
+
+    try:
+        public_key.verify(signature, message)
+        return True
+    except InvalidSignature:
+        return False
+
+
+def establish_mlkem(public_key_pem: bytes) -> Tuple[bytes, bytes]:
+    """
+    Establish a shared secret with an ML-KEM public key held in PEM form.
+
+    ML-KEM is the module lattice key encapsulation mechanism from FIPS 203. The
+    caller sends the ciphertext to the holder of the matching private key and
+    keeps the shared secret. The holder recovers the same shared secret with
+    receive_mlkem.
+
+    Args:
+        public_key_pem (bytes): The ML-KEM public key in PEM form.
+
+    Returns:
+        tuple: The ciphertext to send and the shared secret to keep, in that order.
+
+    Raises:
+        RuntimeError: If the installed cryptography backend does not provide ML-KEM.
+    """
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    try:
+        public_key = serialization.load_pem_public_key(public_key_pem)
+    except UnsupportedAlgorithm as exc:
+        raise RuntimeError(
+            "ML-KEM requires cryptography 47 or newer built against OpenSSL 3.5 or newer"
+        ) from exc
+
+    shared_secret, ciphertext = public_key.encapsulate()
+    return ciphertext, shared_secret
+
+
+def receive_mlkem(private_key_pem: bytes, ciphertext: bytes) -> bytes:
+    """
+    Recover the shared secret from an ML-KEM ciphertext with the PEM private key.
+
+    Args:
+        private_key_pem (bytes): The ML-KEM private key in PEM form.
+        ciphertext (bytes): The ciphertext produced by establish_mlkem.
+
+    Returns:
+        bytes: The shared secret, equal to the one held by the sender.
+
+    Raises:
+        RuntimeError: If the installed cryptography backend does not provide ML-KEM.
+    """
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    try:
+        private_key = serialization.load_pem_private_key(private_key_pem, password=None)
+    except UnsupportedAlgorithm as exc:
+        raise RuntimeError(
+            "ML-KEM requires cryptography 47 or newer built against OpenSSL 3.5 or newer"
+        ) from exc
+
+    return private_key.decapsulate(ciphertext)
+
+
 if __name__ == "__main__":
     generate_rsa_key()
